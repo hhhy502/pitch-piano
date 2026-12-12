@@ -75,6 +75,14 @@ h1{font:700 26px/1.1 "Space Grotesk","Noto Sans TC",sans-serif;margin:4px 0 12px
 .chip b{font-size:17px}.chip small{font-size:11px;color:var(--mute)}
 .chip.ok{border-color:var(--ok)}.chip.warn{border-color:var(--warn)}.chip.bad{border-color:var(--bad)}
 .chip.cur{border-style:dashed}
+.line .x{margin-left:auto;min-width:44px;min-height:44px;border:0;background:none;color:var(--mute);font-size:18px}
+.sv{margin-top:12px;border-top:1px solid color-mix(in srgb,var(--ink) 10%,transparent);padding-top:10px}
+.sv summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+.sess{border:1px solid color-mix(in srgb,var(--ink) 12%,transparent);border-radius:14px;padding:8px 12px;margin:8px 0}
+.sess .hd{display:flex;align-items:center;gap:8px;font-size:14px}
+.sess .hd span{flex:1}
+.sess .hd button{min-height:40px;padding:0 12px;border-radius:20px;border:1px solid color-mix(in srgb,var(--ink) 20%,transparent);background:none;color:var(--ink)}
+#savemsg{font-size:14px;color:var(--ok);margin-left:4px}
 .tip{font-size:13px;color:var(--mute);margin-top:6px}
 </style>
 <main>
@@ -102,7 +110,8 @@ h1{font:700 26px/1.1 "Space Grotesk","Noto Sans TC",sans-serif;margin:4px 0 12px
  <p>開著麥克風唱，每停頓一下就算一句，會把這句唱的音一個個列出來。框的顏色代表準不準，點一個音可以聽它原本的音高。</p>
  <div class="line live" id="live"><span style="color:var(--mute);font-size:14px">開麥克風後開始唱…</span></div>
  <div id="hist"></div>
- <div class="ctl" style="margin-bottom:0"><button id="clr">清除</button></div>
+ <div class="ctl" style="margin-bottom:0;align-items:center"><button id="psave">💾 儲存這些句子</button><button id="clr">清除全部</button><span id="savemsg"></span></div>
+ <details class="sv"><summary id="svsum">已儲存的練習（0）</summary><div id="svlist"></div></details>
 </section>
 <section class="rec lyr">
  <h2>歌詞</h2>
@@ -308,7 +317,7 @@ function liveFeed(t,m){
   if(c&&c.e-c.s>=.15)lv.phrase.push(fin(c));
   lv.cur=n==null?null:{n,s:t,e:t,v:[m-n]};
  }
- if(n==null&&lv.phrase.length&&t-lv.last>.7){lv.count++;lv.hist.unshift({no:lv.count,notes:lv.phrase});lv.hist=lv.hist.slice(0,12);lv.phrase=[];renderHist()}
+ if(n==null&&lv.phrase.length&&t-lv.last>.7){lv.count++;lv.hist.unshift({no:lv.count,notes:lv.phrase});lv.hist=lv.hist.slice(0,30);lv.phrase=[];renderHist()}
  renderLive();
 }
 let lastLive='';
@@ -317,9 +326,29 @@ function renderLive(){
  const h=lv.phrase.map(o=>chip(o)).join('')+(c?chip(c,0,'cur'):'');
  if(h!==lastLive){lastLive=h;$('live').innerHTML=h||'<span style="color:var(--mute);font-size:14px">正在聽…唱一句吧</span>'}
 }
-function renderHist(){$('hist').innerHTML=lv.hist.map(p=>`<div class="line"><span class="no">第 ${p.no} 句</span>${p.notes.map(o=>chip(o)).join('')}</div>`).join('')}
+function renderHist(){$('hist').innerHTML=lv.hist.map((p,i)=>`<div class="line"><span class="no" style="flex:1 1 auto">第 ${p.no} 句</span><button class="x" data-del="${i}" aria-label="刪除這句">✕</button><span style="flex:0 0 100%;height:0"></span>${p.notes.map(o=>chip(o)).join('')}</div>`).join('')}
+const PK='pp-phrases';
+const pload=()=>{try{return JSON.parse(localStorage.getItem(PK))||[]}catch(e){return []}};
+const pkeep=a=>{try{localStorage.setItem(PK,JSON.stringify(a));return true}catch(e){return false}};
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function renderSaved(){
+ const a=pload();$('svsum').textContent=`已儲存的練習（${a.length}）`;
+ $('svlist').innerHTML=a.length?a.map(x=>`<div class="sess"><div class="hd"><span>${esc(x.title)}</span><button data-sdel="${x.id}">刪除</button></div>${[...x.lines].reverse().map(p=>`<div class="line"><span class="no">第 ${p.no} 句</span>${p.notes.map(o=>chip(o)).join('')}</div>`).join('')}</div>`).join(''):'<p>還沒有儲存的練習。</p>';
+}
+$('psave').onclick=()=>{
+ const lines=lv.hist.map(p=>({no:p.no,notes:p.notes.map(o=>({n:o.n,c:o.c,k:o.k}))}));
+ if(!lines.length){$('savemsg').textContent='還沒有句子可以存';return}
+ const d=new Date(),pad=x=>String(x).padStart(2,'0');
+ const song=$('song').value.trim();
+ const title=`${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}${song?' · '+song:''} · ${lines.length} 句`;
+ const a=pload();a.unshift({id:Date.now(),title,lines});
+ $('savemsg').textContent=pkeep(a)?'已儲存 ✓':'儲存失敗（瀏覽器不允許）';renderSaved();setTimeout(()=>$('savemsg').textContent='',2500);
+};
+$('svlist').addEventListener('click',e=>{const d=e.target.closest('[data-sdel]');if(d){pkeep(pload().filter(x=>x.id!==+d.dataset.sdel));renderSaved()}});
+$('hist').addEventListener('click',e=>{const d=e.target.closest('[data-del]');if(d){lv.hist.splice(+d.dataset.del,1);renderHist()}});
 document.querySelector('.phr').addEventListener('click',e=>{const b=e.target.closest('.chip');if(b)play(+b.dataset.n)});
 $('clr').onclick=()=>{lv={cur:null,phrase:[],last:0,hist:[],count:0};lastLive='';renderHist();renderLive()};
+renderSaved();
 $('mic').onclick=()=>stream?stopMic():startMic();
 build();
 }
