@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>音準鋼琴</title>
-<meta name="claude:search" content="A practice piano for singing in tune. Tap a key to hear the note, then sing it; a live tuner shows which note you are singing and how many cents sharp or flat you are against the target key. Computer keys A–L play white keys and W E T Y U O P play black keys. Looks like a dark stage with a large needle meter above a scrollable piano keyboard. Also called a vocal pitch trainer or singing tuner.">
+<meta name="claude:search" content="A practice piano for singing in tune. Tap a key to hear the note, then sing it; a live tuner shows which note you are singing and how many cents sharp or flat you are against the target key. Computer keys A–L play white keys and W E T Y U O P play black keys. Looks like a dark stage with a large needle meter above a scrollable piano keyboard. It can also record a sung passage and chart the pitch curve, listing the spots that were sharp or flat. Also called a vocal pitch trainer or singing tuner.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
 <style>
@@ -43,6 +43,18 @@ h1{font:700 26px/1.1 "Space Grotesk","Noto Sans TC",sans-serif;margin:4px 0 12px
 .b.down,.b.tgt{background:var(--acc)}
 .w.sing{box-shadow:inset 0 -8px 0 var(--ok)}.b.sing{box-shadow:inset 0 -8px 0 var(--ok)}
 .w,.b{position:relative}.b{position:absolute}.kl{position:absolute;top:6px;left:0;right:0;text-align:center;font:700 12px "Space Grotesk",sans-serif;color:#9b96a6}.b .kl{color:#8d88a0}.w .kl{top:auto;bottom:30px}
+.rec{background:var(--panel);border-radius:20px;padding:16px;margin:14px 0}
+.rec h2{font:700 20px/1.2 "Space Grotesk","Noto Sans TC",sans-serif;margin:0 0 4px}
+.rec p{margin:0 0 10px;font-size:14px;color:var(--mute)}
+.rec .ctl{margin:8px 0}
+#rbtn{background:var(--bad);color:#fff;border:0;font-weight:700}
+#rbtn.on{animation:pulse 1s infinite}@keyframes pulse{50%{opacity:.6}}
+#chart{width:100%;height:220px;display:block;border-radius:12px;background:color-mix(in srgb,var(--ink) 5%,transparent);touch-action:none}
+#sum{font-weight:700;font-size:18px;margin:12px 0 6px}
+#list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+#list button{width:100%;display:flex;justify-content:space-between;gap:8px;min-height:44px;padding:8px 12px;border-radius:12px;border:1px solid color-mix(in srgb,var(--ink) 15%,transparent);background:transparent;color:var(--ink);text-align:start}
+#list .t{color:var(--mute);font-variant-numeric:tabular-nums}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
 .tip{font-size:13px;color:var(--mute);margin-top:6px}
 </style>
 <main>
@@ -54,6 +66,15 @@ h1{font:700 26px/1.1 "Space Grotesk","Noto Sans TC",sans-serif;margin:4px 0 12px
  <div class="scale" aria-hidden="true"><div class="track"></div><div id="needle"></div>
   <span class="tick" style="left:0">-50</span><span class="tick" style="left:25%">偏低</span><span class="tick" style="left:50%">0</span><span class="tick" style="left:75%">偏高</span><span class="tick" style="left:100%">+50</span></div>
  <div id="verdict"></div>
+</section>
+<section class="rec">
+ <h2>錄一段，看哪裡不準</h2>
+ <p>按錄音、唱一段（最長 60 秒），再按停止。曲線上每個點是你當下的音高，紅色和橘色是不準的地方。點下面清單可以跳到那個位置重聽。</p>
+ <div class="ctl"><button id="rbtn">⏺ 開始錄音</button><button id="pbtn" disabled>▶ 播放錄音</button></div>
+ <canvas id="chart" aria-label="音高曲線"></canvas>
+ <div id="sum"></div>
+ <ul id="list"></ul>
+ <p style="margin-top:10px">判斷方式：跟最接近的半音比較。±15 音分內算準（綠），±30 內稍偏（橘），超過算不準（紅）。</p>
 </section>
 <div class="ctl">
  <button id="mic">🎤 開始聽我唱</button>
@@ -124,6 +145,7 @@ function tick(){
  document.querySelectorAll('.sing').forEach(e=>e.classList.remove('sing'));
  if(f>0){
   const midi=69+12*Math.log2(f/440);sm=sm==null?midi:sm*.6+midi*.4;
+  if(rec)rec.push([ac.currentTime-rec0,sm]);
   const near=Math.round(sm),ref=target??near,cents=Math.round((sm-ref)*100);
   $('note').textContent=sol(near);$('hz').textContent=`${name(near)} · ${f.toFixed(1)} Hz`;
   const cl=Math.max(-50,Math.min(50,cents));$('needle').style.left=(50+cl)+'%';$('needle').style.opacity=1;
@@ -134,7 +156,8 @@ function tick(){
   if(target!=null&&Math.abs(cents)>50){const st=Math.round(cents/100);v=`差了 ${Math.abs(st)} 個半音，要唱${st>0?'低':'高'}一點`}
   else v=Math.abs(cents)<=10?'✓ 很準！':cents>0?`偏高 ${cents} 音分，往下一點`:`偏低 ${-cents} 音分，往上一點`;
   $('verdict').textContent=v;$('verdict').style.color=col;
- }else{sm=null;$('needle').style.opacity=.25}
+ }else{sm=null;$('needle').style.opacity=.25;if(rec)rec.push([ac.currentTime-rec0,null])}
+ if(rec&&ac.currentTime-rec0>60)stopRec();
  raf=requestAnimationFrame(tick);
 }
 async function startMic(){
@@ -149,7 +172,60 @@ async function startMic(){
   $('msg').textContent='無法使用麥克風。請在瀏覽器設定裡允許這個網站使用麥克風，然後重新整理再試一次。';
  }
 }
-function stopMic(){cancelAnimationFrame(raf);stream?.getTracks().forEach(t=>t.stop());stream=null;$('mic').classList.remove('on');$('mic').textContent='🎤 開始聽我唱';$('state').textContent='麥克風關閉'}
+function stopMic(){if(rec)stopRec();cancelAnimationFrame(raf);stream?.getTracks().forEach(t=>t.stop());stream=null;$('mic').classList.remove('on');$('mic').textContent='🎤 開始聽我唱';$('state').textContent='麥克風關閉'}
+
+let rec=null,rec0=0,mr=null,chunks=[],audio=null,frames=[],notes=[],playT=-1;
+const cls=c=>Math.abs(c)<=15?'ok':Math.abs(c)<=30?'warn':'bad';
+const CC={ok:'#2fbf71',warn:'#f2a33a',bad:'#ef5b5b'};
+const fmt=t=>`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,'0')}`;
+async function startRec(){
+ if(!stream)await startMic();if(!stream)return;
+ rec=[];rec0=ac.currentTime;chunks=[];
+ try{mr=new MediaRecorder(stream);mr.ondataavailable=e=>chunks.push(e.data);mr.onstop=()=>{audio=new Audio(URL.createObjectURL(new Blob(chunks,{type:mr.mimeType})));audio.ontimeupdate=()=>{playT=audio.currentTime;draw()};audio.onended=()=>{playT=-1;draw();$('pbtn').textContent='▶ 播放錄音'};$('pbtn').disabled=false};mr.start()}catch(e){mr=null}
+ $('rbtn').classList.add('on');$('rbtn').textContent='■ 停止錄音';$('sum').textContent='錄音中…';$('list').innerHTML='';
+}
+function stopRec(){
+ if(!rec)return;frames=rec;rec=null;if(mr&&mr.state!=='inactive')mr.stop();
+ $('rbtn').classList.remove('on');$('rbtn').textContent='⏺ 重新錄音';analyse();draw();
+}
+function analyse(){
+ notes=[];let cur=null;
+ for(const [t,m] of frames){
+  const n=m==null?null:Math.round(m);
+  if(cur&&n===cur.n){cur.v.push(m-n);cur.e=t;continue}
+  if(cur&&cur.e-cur.s>=.15)notes.push(cur);
+  cur=n==null?null:{n,s:t,e:t,v:[m-n]};
+ }
+ if(cur&&cur.e-cur.s>=.15)notes.push(cur);
+ notes.forEach(o=>{const v=[...o.v].sort((a,b)=>a-b);o.c=Math.round(v[v.length>>1]*100);o.k=cls(o.c)});
+ if(!notes.length){$('sum').textContent='沒有偵測到穩定的聲音，靠近麥克風再唱一次試試。';$('list').innerHTML='';return}
+ const tot=notes.reduce((a,o)=>a+o.e-o.s,0),good=notes.filter(o=>o.k==='ok').reduce((a,o)=>a+o.e-o.s,0);
+ const avg=Math.round(notes.reduce((a,o)=>a+o.c*(o.e-o.s),0)/tot);
+ $('sum').innerHTML=`準確率 <span class="${good/tot>=.7?'ok':good/tot>=.4?'warn':'bad'}">${Math.round(good/tot*100)}%</span>　整體${Math.abs(avg)<=8?'沒有明顯偏高或偏低':avg>0?`偏高約 ${avg} 音分`:`偏低約 ${-avg} 音分`}`;
+ const bad=notes.filter(o=>o.k!=='ok');
+ $('list').innerHTML=bad.length?bad.map(o=>`<li><button data-t="${o.s}"><span><span class="t">${fmt(o.s)}</span>　${sol(o.n)}（${name(o.n)}）</span><span class="${o.k}">${o.c>0?'偏高':'偏低'} ${Math.abs(o.c)}</span></button></li>`).join(''):'<li class="ok">每個音都在 ±15 音分內，很準！</li>';
+}
+function draw(){
+ const cv=$('chart'),w=cv.clientWidth,h=cv.clientHeight,dpr=devicePixelRatio||1;cv.width=w*dpr;cv.height=h*dpr;
+ const g=cv.getContext('2d');g.scale(dpr,dpr);g.clearRect(0,0,w,h);
+ const v=frames.filter(f=>f[1]!=null);const ink=getComputedStyle(document.body).color;
+ g.font='12px "Noto Sans TC",sans-serif';g.fillStyle=ink;
+ if(!v.length){g.globalAlpha=.5;g.fillText('錄音後這裡會出現你的音高曲線',14,h/2);g.globalAlpha=1;return}
+ let lo=Math.floor(Math.min(...v.map(f=>f[1])))-1,hi=Math.ceil(Math.max(...v.map(f=>f[1])))+1;
+ const T=Math.max(frames[frames.length-1][0],1),L=56,X=t=>L+(w-L-8)*t/T,Y=m=>8+(h-24)*(hi-m)/(hi-lo);
+ const step=hi-lo>14?2:1;
+ for(let m=lo;m<=hi;m+=step){g.globalAlpha=N[m%12].includes('#')?.08:.18;g.fillRect(L,Y(m),w-L-8,1);g.globalAlpha=.7;g.fillText(sol(m),6,Y(m)+4)}
+ g.globalAlpha=1;
+ for(const o of notes){g.globalAlpha=.15;g.fillStyle=CC[o.k];g.fillRect(X(o.s),Y(o.n)-3,Math.max(2,X(o.e)-X(o.s)),6)}
+ g.globalAlpha=1;
+ for(const [t,m] of v){g.fillStyle=CC[cls((m-Math.round(m))*100)];g.fillRect(X(t)-1.5,Y(m)-1.5,3,3)}
+ g.fillStyle=ink;g.globalAlpha=.6;g.fillText('0:00',L,h-4);g.fillText(fmt(T),w-40,h-4);g.globalAlpha=1;
+ if(playT>=0){g.fillStyle=ink;g.fillRect(X(playT),4,2,h-20)}
+}
+$('rbtn').onclick=()=>rec?stopRec():startRec();
+$('pbtn').onclick=()=>{if(!audio)return;if(audio.paused){audio.play();$('pbtn').textContent='⏸ 暫停'}else{audio.pause();$('pbtn').textContent='▶ 播放錄音'}};
+$('list').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!audio)return;audio.currentTime=Math.max(0,+b.dataset.t-.3);audio.play();$('pbtn').textContent='⏸ 暫停'});
+new ResizeObserver(draw).observe($('chart'));
 $('mic').onclick=()=>stream?stopMic():startMic();
 build();
 }
