@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>音準鋼琴</title>
-<meta name="claude:search" content="A practice piano for singing in tune. Tap a key to hear the note, then sing it; a live tuner shows which note you are singing and how many cents sharp or flat you are against the target key. Computer keys A–L play white keys and W E T Y U O P play black keys. Looks like a dark stage with a large needle meter above a scrollable piano keyboard. It can also record a sung passage and chart the pitch curve, listing the spots that were sharp or flat. Also called a vocal pitch trainer or singing tuner.">
+<meta name="claude:search" content="A practice piano for singing in tune. Tap a key to hear the note, then sing it; a live tuner shows which note you are singing and how many cents sharp or flat you are against the target key. Computer keys A–L play white keys and W E T Y U O P play black keys. Looks like a dark stage with a large needle meter above a scrollable piano keyboard. It can also record a sung passage and chart the pitch curve, listing the spots that were sharp or flat. A lyrics panel lets you search the web by song and artist and paste lyrics to read while singing. Also called a vocal pitch trainer or singing tuner.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
 <style>
@@ -55,6 +55,12 @@ h1{font:700 26px/1.1 "Space Grotesk","Noto Sans TC",sans-serif;margin:4px 0 12px
 #list button{width:100%;display:flex;justify-content:space-between;gap:8px;min-height:44px;padding:8px 12px;border-radius:12px;border:1px solid color-mix(in srgb,var(--ink) 15%,transparent);background:transparent;color:var(--ink);text-align:start}
 #list .t{color:var(--mute);font-variant-numeric:tabular-nums}
 .ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+.lyr input,.lyr textarea,.lyr select{font:16px/1.5 inherit;font-family:inherit;width:100%;padding:10px 12px;border-radius:12px;border:1px solid color-mix(in srgb,var(--ink) 20%,transparent);background:var(--bg);color:var(--ink)}
+.lyr .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.lyr a.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:22px;background:var(--acc);color:#fff;text-decoration:none;font-weight:700}
+.lyr textarea{min-height:120px;margin-top:8px}
+#lyrics{white-space:pre-wrap;font-size:20px;line-height:1.8;max-height:320px;overflow:auto;margin-top:10px;padding:8px 4px}
+#lyrics:empty{display:none}
 .tip{font-size:13px;color:var(--mute);margin-top:6px}
 </style>
 <main>
@@ -66,6 +72,15 @@ h1{font:700 26px/1.1 "Space Grotesk","Noto Sans TC",sans-serif;margin:4px 0 12px
  <div class="scale" aria-hidden="true"><div class="track"></div><div id="needle"></div>
   <span class="tick" style="left:0">-50</span><span class="tick" style="left:25%">偏低</span><span class="tick" style="left:50%">0</span><span class="tick" style="left:75%">偏高</span><span class="tick" style="left:100%">+50</span></div>
  <div id="verdict"></div>
+</section>
+<section class="rec lyr">
+ <h2>歌詞</h2>
+ <p>輸入歌名和歌手，按「上網找歌詞」會開新分頁搜尋。找到後複製歌詞貼在下面、按儲存，錄音時就能邊看邊唱。</p>
+ <div class="two"><input id="song" placeholder="歌名"><input id="artist" placeholder="歌手"></div>
+ <div class="ctl"><a class="btn" id="find" href="https://www.google.com/search?q=%E6%AD%8C%E8%A9%9E" target="_blank" rel="noopener">🔍 上網找歌詞</a><button id="save">儲存</button><button id="edit">編輯</button></div>
+ <select id="saved" aria-label="已存的歌"></select>
+ <textarea id="paste" placeholder="把歌詞貼在這裡"></textarea>
+ <div id="lyrics"></div>
 </section>
 <section class="rec">
  <h2>錄一段，看哪裡不準</h2>
@@ -226,6 +241,18 @@ $('rbtn').onclick=()=>rec?stopRec():startRec();
 $('pbtn').onclick=()=>{if(!audio)return;if(audio.paused){audio.play();$('pbtn').textContent='⏸ 暫停'}else{audio.pause();$('pbtn').textContent='▶ 播放錄音'}};
 $('list').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!audio)return;audio.currentTime=Math.max(0,+b.dataset.t-.3);audio.play();$('pbtn').textContent='⏸ 暫停'});
 new ResizeObserver(draw).observe($('chart'));
+
+const LS='pp-songs';
+const load=()=>{try{return JSON.parse(localStorage.getItem(LS))||{}}catch(e){return {}}};
+const keep=o=>{try{localStorage.setItem(LS,JSON.stringify(o))}catch(e){}};
+function updFind(){const q=[$('song').value,$('artist').value,'歌詞'].filter(Boolean).join(' ');$('find').href='https://www.google.com/search?q='+encodeURIComponent(q)}
+function list(sel){const o=load(),ks=Object.keys(o);$('saved').innerHTML='<option value="">— 已存的歌（'+ks.length+'）—</option>';ks.forEach(k=>{const op=document.createElement('option');op.value=k;op.textContent=k;$('saved').append(op)});if(sel)$('saved').value=sel}
+function show(t,editing){$('lyrics').textContent=editing?'':t;$('paste').value=t;$('paste').style.display=editing?'':'none';$('edit').style.display=editing?'none':''}
+$('song').oninput=$('artist').oninput=updFind;
+$('save').onclick=()=>{const t=$('paste').value.trim();if(!t)return;const k=[$('song').value.trim()||'未命名',$('artist').value.trim()].filter(Boolean).join(' – ');const o=load();o[k]={song:$('song').value,artist:$('artist').value,text:t};keep(o);list(k);show(t,false)};
+$('edit').onclick=()=>show($('paste').value,true);
+$('saved').onchange=()=>{const v=load()[$('saved').value];if(!v){$('song').value=$('artist').value='';updFind();show('',true);return}$('song').value=v.song;$('artist').value=v.artist;updFind();show(v.text,false)};
+list();show('',true);
 $('mic').onclick=()=>stream?stopMic():startMic();
 build();
 }
