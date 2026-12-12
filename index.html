@@ -21,9 +21,9 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 <style>
 main{max-width:900px;margin:0 auto;padding:16px}
 h1{font:700 26px/1.1 "Space Grotesk","Noto Sans TC",sans-serif;margin:4px 0 12px}
-.meter{background:var(--panel);border-radius:20px;padding:18px 16px 14px;text-align:center}
+.meter{background:var(--panel);border-radius:20px 20px 0 0;padding:12px 16px 8px;text-align:center}
 .row{display:flex;justify-content:space-between;gap:8px;font-size:14px;color:var(--mute)}
-#note{font:700 72px/1 "Space Grotesk",sans-serif;margin:6px 0 0;transition:color .15s}
+#note{font:700 56px/1 "Space Grotesk",sans-serif;margin:6px 0 0;transition:color .15s}
 #hz{font-size:14px;color:var(--mute);min-height:21px}
 .scale{position:relative;height:56px;margin:10px 4px 4px}
 .track{position:absolute;inset:24px 0 auto;height:8px;border-radius:4px;background:linear-gradient(90deg,var(--bad),var(--warn) 35%,var(--ok) 45%,var(--ok) 55%,var(--warn) 65%,var(--bad))}
@@ -35,7 +35,7 @@ h1{font:700 26px/1.1 "Space Grotesk","Noto Sans TC",sans-serif;margin:4px 0 12px
 #mic{background:var(--acc);color:#fff;border:0;font-weight:700}
 #mic.on{background:var(--bad)}
 #msg{font-size:14px;color:var(--bad);min-height:0}
-.kb{overflow-x:auto;padding-bottom:8px;scroll-snap-type:x proximity}
+.kb{overflow-x:auto;padding:8px 8px 10px;background:var(--panel);border-radius:0 0 20px 20px;scroll-snap-type:x proximity}
 .keys{position:relative;display:flex;height:190px;width:max-content;user-select:none;-webkit-user-select:none;touch-action:manipulation}
 .w{width:52px;height:100%;background:#fbfaf7;border:1px solid #bdb8c6;border-radius:0 0 8px 8px;display:flex;align-items:flex-end;justify-content:center;padding-bottom:8px;font-size:13px;color:#77727f;scroll-snap-align:start}
 .b{position:absolute;top:0;width:34px;height:62%;background:#1d1b24;border-radius:0 0 6px 6px;z-index:2;border:1px solid #000}
@@ -79,6 +79,13 @@ h1{font:700 26px/1.1 "Space Grotesk","Noto Sans TC",sans-serif;margin:4px 0 12px
 </style>
 <main>
 <h1>音準鋼琴</h1>
+<div class="ctl">
+ <button id="mic">🎤 開始聽我唱</button>
+ <button id="down">低八度</button><button id="up">高八度</button>
+ <button id="again">再彈一次目標音</button>
+</div>
+<div class="dev"><span>🎙 麥克風</span><select id="dev" aria-label="選擇麥克風"><option value="">預設麥克風（開麥克風後可選）</option></select><div class="lvl" title="收音音量"><div id="lvl"></div></div><span id="devname"></span></div>
+<div id="msg"></div>
 <section class="meter" aria-live="polite">
  <div class="row"><span>目標音：<b id="tgt">點一個琴鍵</b></span><span id="state">麥克風關閉</span></div>
  <div id="note">–</div>
@@ -87,13 +94,6 @@ h1{font:700 26px/1.1 "Space Grotesk","Noto Sans TC",sans-serif;margin:4px 0 12px
   <span class="tick" style="left:0">-50</span><span class="tick" style="left:25%">偏低</span><span class="tick" style="left:50%">0</span><span class="tick" style="left:75%">偏高</span><span class="tick" style="left:100%">+50</span></div>
  <div id="verdict"></div>
 </section>
-<div class="ctl">
- <button id="mic">🎤 開始聽我唱</button>
- <button id="down">低八度</button><button id="up">高八度</button>
- <button id="again">再彈一次目標音</button>
-</div>
-<div class="dev"><span>🎙 麥克風</span><select id="dev" aria-label="選擇麥克風"><option value="">預設麥克風（開麥克風後可選）</option></select><div class="lvl" title="收音音量"><div id="lvl"></div></div><span id="devname"></span></div>
-<div id="msg"></div>
 <div class="kb"><div class="keys" id="keys"></div></div>
 <p class="tip">先用滑鼠點一下這個頁面，再按鍵盤。電腦鍵盤：A S D F G H J K L ; ' 是白鍵，W E T Y U O P 是黑鍵；Z / X 換低／高八度，空白鍵重彈目標音。</p>
 <p class="tip">玩法：點一個琴鍵當目標音 → 開麥克風 → 跟著唱。誤差 ±10 音分內會變綠色。</p>
