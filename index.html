@@ -49,7 +49,7 @@ h1{font:700 26px/1.1 "Space Grotesk","Noto Sans TC",sans-serif;margin:4px 0 12px
 .rec .ctl{margin:8px 0}
 #rbtn{background:var(--bad);color:#fff;border:0;font-weight:700}
 #rbtn.on{animation:pulse 1s infinite}@keyframes pulse{50%{opacity:.6}}
-#chart{width:100%;height:220px;display:block;border-radius:12px;background:color-mix(in srgb,var(--ink) 5%,transparent);touch-action:none}
+#chart{width:100%;height:220px;display:block;cursor:pointer;border-radius:12px;background:color-mix(in srgb,var(--ink) 5%,transparent);touch-action:none}
 #sum{font-weight:700;font-size:18px;margin:12px 0 6px}
 #list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 #list button{width:100%;display:flex;justify-content:space-between;gap:8px;min-height:44px;padding:8px 12px;border-radius:12px;border:1px solid color-mix(in srgb,var(--ink) 15%,transparent);background:transparent;color:var(--ink);text-align:start}
@@ -88,7 +88,7 @@ h1{font:700 26px/1.1 "Space Grotesk","Noto Sans TC",sans-serif;margin:4px 0 12px
 </section>
 <section class="rec">
  <h2>錄一段，看哪裡不準</h2>
- <p>按錄音、唱一段（最長 60 秒），再按停止。曲線上每個點是你當下的音高，紅色和橘色是不準的地方。點下面清單可以跳到那個位置重聽。</p>
+ <p>按錄音、唱一段（最長 60 秒），再按停止。曲線上每個點是你當下的音高，紅色和橘色是不準的地方。錄完後點曲線上任何位置，就會從那裡開始播；點下面清單也能跳到不準的地方。</p>
  <div class="ctl"><button id="rbtn">⏺ 開始錄音</button><button id="pbtn" disabled>▶ 播放錄音</button></div>
  <canvas id="chart" aria-label="音高曲線"></canvas>
  <div id="sum"></div>
@@ -140,6 +140,7 @@ $('keys').addEventListener('pointerdown',e=>{
  const b=e.target.closest('button');if(!b)return;e.preventDefault();press(+b.dataset.m);
 });
 document.addEventListener('keydown',e=>{
+ const ae=document.activeElement;if(ae&&(/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)||ae.isContentEditable))return;
  if(e.repeat||e.isComposing&&!e.code||e.metaKey||e.ctrlKey||e.altKey)return;
  const c=e.code||'',k=c.startsWith('Key')?c.slice(3).toLowerCase():c==='Semicolon'?';':c==='Quote'?"'":c==='Space'?' ':e.key.toLowerCase();
  if(k in KM){e.preventDefault();press(base+KM[k])}
@@ -205,14 +206,15 @@ async function startMic(){
 }
 function stopMic(){if(rec)stopRec();$('lvl').style.width=0;cancelAnimationFrame(raf);stream?.getTracks().forEach(t=>t.stop());stream=null;$('mic').classList.remove('on');$('mic').textContent='🎤 開始聽我唱';$('state').textContent='麥克風關閉'}
 
-let rec=null,rec0=0,mr=null,chunks=[],audio=null,frames=[],notes=[],playT=-1;
+let chartX=null,rec=null,rec0=0,mr=null,chunks=[],audio=null,frames=[],notes=[],playT=-1;
 const cls=c=>Math.abs(c)<=15?'ok':Math.abs(c)<=30?'warn':'bad';
 const CC={ok:'#2fbf71',warn:'#f2a33a',bad:'#ef5b5b'};
 const fmt=t=>`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,'0')}`;
 async function startRec(){
  if(!stream)await startMic();if(!stream)return;
  rec=[];rec0=ac.currentTime;chunks=[];
- try{mr=new MediaRecorder(stream);mr.ondataavailable=e=>chunks.push(e.data);mr.onstop=()=>{audio=new Audio(URL.createObjectURL(new Blob(chunks,{type:mr.mimeType})));audio.ontimeupdate=()=>{playT=audio.currentTime;draw()};audio.onended=()=>{playT=-1;draw();$('pbtn').textContent='▶ 播放錄音'};$('pbtn').disabled=false};mr.start()}catch(e){mr=null}
+ try{mr=new MediaRecorder(stream);mr.ondataavailable=e=>chunks.push(e.data);mr.onstop=()=>{audio=new Audio(URL.createObjectURL(new Blob(chunks,{type:mr.mimeType})));audio.preload='auto';
+ audio.addEventListener('loadedmetadata',()=>{if(audio.duration===Infinity){audio.currentTime=1e101;audio.addEventListener('durationchange',function f(){audio.removeEventListener('durationchange',f);audio.currentTime=0;playT=-1;draw()})}});audio.ontimeupdate=()=>{playT=audio.currentTime;draw()};audio.onended=()=>{playT=-1;draw();$('pbtn').textContent='▶ 播放錄音'};$('pbtn').disabled=false};mr.start()}catch(e){mr=null}
  $('rbtn').classList.add('on');$('rbtn').textContent='■ 停止錄音';$('sum').textContent='錄音中…';$('list').innerHTML='';
 }
 function stopRec(){
@@ -241,9 +243,10 @@ function draw(){
  const g=cv.getContext('2d');g.scale(dpr,dpr);g.clearRect(0,0,w,h);
  const v=frames.filter(f=>f[1]!=null);const ink=getComputedStyle(document.body).color;
  g.font='12px "Noto Sans TC",sans-serif';g.fillStyle=ink;
+ if(!v.length&&frames.length)chartX={L:56,T:Math.max(frames[frames.length-1][0],1),w};
  if(!v.length){g.globalAlpha=.5;g.fillText('錄音後這裡會出現你的音高曲線',14,h/2);g.globalAlpha=1;return}
  let lo=Math.floor(Math.min(...v.map(f=>f[1])))-1,hi=Math.ceil(Math.max(...v.map(f=>f[1])))+1;
- const T=Math.max(frames[frames.length-1][0],1),L=56,X=t=>L+(w-L-8)*t/T,Y=m=>8+(h-24)*(hi-m)/(hi-lo);
+ const T=Math.max(frames[frames.length-1][0],1),L=56;chartX={L,T,w};const X=t=>L+(w-L-8)*t/T,Y=m=>8+(h-24)*(hi-m)/(hi-lo);
  const step=hi-lo>14?2:1;
  for(let m=lo;m<=hi;m+=step){g.globalAlpha=N[m%12].includes('#')?.08:.18;g.fillRect(L,Y(m),w-L-8,1);g.globalAlpha=.7;g.fillText(sol(m),6,Y(m)+4)}
  g.globalAlpha=1;
@@ -255,7 +258,9 @@ function draw(){
 }
 $('rbtn').onclick=()=>rec?stopRec():startRec();
 $('pbtn').onclick=()=>{if(!audio)return;if(audio.paused){audio.play();$('pbtn').textContent='⏸ 暫停'}else{audio.pause();$('pbtn').textContent='▶ 播放錄音'}};
-$('list').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!audio)return;audio.currentTime=Math.max(0,+b.dataset.t-.3);audio.play();$('pbtn').textContent='⏸ 暫停'});
+$('list').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!audio)return;seek(+b.dataset.t-.3)});
+function seek(t){if(!audio)return;audio.currentTime=Math.max(0,t);playT=audio.currentTime;draw();audio.play();$('pbtn').textContent='⏸ 暫停'}
+$('chart').addEventListener('pointerdown',e=>{if(!chartX||!audio)return;const r=$('chart').getBoundingClientRect(),{L,T,w}=chartX;seek(Math.min(T,Math.max(0,(e.clientX-r.left-L)/(w-L-8)*T)))});
 new ResizeObserver(draw).observe($('chart'));
 
 const LS='pp-songs';
