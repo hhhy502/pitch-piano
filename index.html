@@ -61,6 +61,10 @@ h1{font:700 26px/1.1 "Space Grotesk","Noto Sans TC",sans-serif;margin:4px 0 12px
 .lyr textarea{min-height:120px;margin-top:8px}
 #lyrics{white-space:pre-wrap;font-size:20px;line-height:1.8;max-height:320px;overflow:auto;margin-top:10px;padding:8px 4px}
 #lyrics:empty{display:none}
+.dev{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:-4px 0 12px;font-size:14px;color:var(--mute)}
+.dev select{font:16px inherit;font-family:inherit;min-height:44px;flex:1 1 220px;padding:0 10px;border-radius:12px;border:1px solid color-mix(in srgb,var(--ink) 20%,transparent);background:var(--panel);color:var(--ink)}
+.lvl{flex:1 1 100%;height:8px;border-radius:4px;background:color-mix(in srgb,var(--ink) 10%,transparent);overflow:hidden}
+#lvl{height:100%;width:0;background:var(--ok);transition:width .05s}
 .tip{font-size:13px;color:var(--mute);margin-top:6px}
 </style>
 <main>
@@ -96,6 +100,7 @@ h1{font:700 26px/1.1 "Space Grotesk","Noto Sans TC",sans-serif;margin:4px 0 12px
  <button id="down">低八度</button><button id="up">高八度</button>
  <button id="again">再彈一次目標音</button>
 </div>
+<div class="dev"><span>🎙 麥克風</span><select id="dev" aria-label="選擇麥克風"><option value="">預設麥克風（開麥克風後可選）</option></select><div class="lvl" title="收音音量"><div id="lvl"></div></div><span id="devname"></span></div>
 <div id="msg"></div>
 <div class="kb"><div class="keys" id="keys"></div></div>
 <p class="tip">先用滑鼠點一下這個頁面，再按鍵盤。電腦鍵盤：A S D F G H J K L ; ' 是白鍵，W E T Y U O P 是黑鍵；Z / X 換低／高八度，空白鍵重彈目標音。</p>
@@ -155,8 +160,16 @@ function detect(b,sr){
  const a=c[best-1],m=c[best],d=c[best+1],sh=(a-d)/(2*(a-2*m+d)||1);
  return sr/(best+sh);
 }
+async function listDevs(){
+ try{const ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput');const v=$('dev').value;
+ $('dev').innerHTML=ds.map((d,i)=>`<option value="${d.deviceId.replace(/"/g,'&quot;')}"></option>`).join('');
+ [...$('dev').options].forEach((o,i)=>o.textContent=ds[i].label||('麥克風 '+(i+1)));if(v)$('dev').value=v}catch(e){}
+}
+$('dev').onchange=async()=>{if(stream){const r=!!rec;stopMic();await startMic()}};
+navigator.mediaDevices?.addEventListener?.('devicechange',listDevs);
 function tick(){
- an.getFloatTimeDomainData(buf);const f=detect(buf,ac.sampleRate);
+ an.getFloatTimeDomainData(buf);
+ {let r=0;for(const x of buf)r+=x*x;$('lvl').style.width=Math.min(100,Math.sqrt(r/buf.length)*400)+'%'}const f=detect(buf,ac.sampleRate);
  document.querySelectorAll('.sing').forEach(e=>e.classList.remove('sing'));
  if(f>0){
   const midi=69+12*Math.log2(f/440);sm=sm==null?midi:sm*.6+midi*.4;
@@ -179,7 +192,10 @@ async function startMic(){
  $('msg').textContent='';
  try{
   if(!navigator.mediaDevices?.getUserMedia)throw new Error('none');
-  stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+  const id=$('dev').value;
+  stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,...(id?{deviceId:{exact:id}}:{})}});
+  await listDevs();const tr=stream.getAudioTracks()[0];$('devname').textContent=tr?'目前使用：'+tr.label:'';
+  const cur=tr?.getSettings?.().deviceId;if(cur&&[...$('dev').options].some(o=>o.value===cur))$('dev').value=cur;
   const c=ctx();an=c.createAnalyser();an.fftSize=2048;buf=new Float32Array(an.fftSize);
   c.createMediaStreamSource(stream).connect(an);
   $('mic').classList.add('on');$('mic').textContent='■ 停止';$('state').textContent='正在聽…';tick();
@@ -187,7 +203,7 @@ async function startMic(){
   $('msg').textContent='無法使用麥克風。請在瀏覽器設定裡允許這個網站使用麥克風，然後重新整理再試一次。';
  }
 }
-function stopMic(){if(rec)stopRec();cancelAnimationFrame(raf);stream?.getTracks().forEach(t=>t.stop());stream=null;$('mic').classList.remove('on');$('mic').textContent='🎤 開始聽我唱';$('state').textContent='麥克風關閉'}
+function stopMic(){if(rec)stopRec();$('lvl').style.width=0;cancelAnimationFrame(raf);stream?.getTracks().forEach(t=>t.stop());stream=null;$('mic').classList.remove('on');$('mic').textContent='🎤 開始聽我唱';$('state').textContent='麥克風關閉'}
 
 let rec=null,rec0=0,mr=null,chunks=[],audio=null,frames=[],notes=[],playT=-1;
 const cls=c=>Math.abs(c)<=15?'ok':Math.abs(c)<=30?'warn':'bad';
